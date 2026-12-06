@@ -8,8 +8,8 @@ Find populated, unmodded Versus servers close to you in seconds, without
 fighting the in-game server browser.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
-  <img alt="Screenshot of the program" src="docs/screenshot.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark-v1.1.0.png">
+  <img alt="Screenshot of the program" src="docs/screenshot-v1.1.0.png">
 </picture>
 
 - Python standard library only: **nothing to install**, no pip
@@ -156,14 +156,22 @@ stay light even in the dark theme.
 | Server capacity exactly | On, 8 | Only servers with this capacity (e.g. 8 for 4v4 Versus) |
 | Min. real players (no bots) | On, 1 | Bots are not counted; empty servers are dropped |
 | Max ping (ms) | On, 150 | Hides servers above this ping |
+| Only this game mode | Off, Versus | Only servers in the chosen mode: Coop, Realism, Versus, Survival, Scavenge or Mutation (see below) |
 | Server name contains | Off | Server name contains this text (case-insensitive) |
-| Versus mode only | Off | Tags or name contain "versus" |
 | Hide full servers | On | Hides servers whose real player count reached capacity |
 | Hide official Valve servers | On | Valve's own servers (an estimate, see below) |
 | Original maps only (no mods) | On | The game's own maps such as `c1m1_hotel` |
 | Hide password-protected servers | On | Servers that require a password |
 | Hide unresponsive servers | On | Servers that do not answer the ping |
 | VAC-secured servers only | Off | Only VAC-secured servers |
+
+The **Mode** column shows the game mode the server reports itself. Servers
+put their mode first in their tags (such as `versus,secure`); if the tags
+have no mode, the server name is checked (such as "HAVEN COOP"). If neither
+tells, the column shows `—` and these servers are hidden while the mode
+filter is on. Mutations (such as `mutation12`) are grouped together as
+"Mutation". Difficulty and whether a lobby is public are not part of the
+server list, so there is no filter for them.
 
 ## Security and privacy
 

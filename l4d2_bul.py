@@ -83,6 +83,16 @@ STANDARD_MAP_RE = re.compile(r"c\d{1,2}m\d_[a-z0-9_]+")   # c1m1_hotel gibi
 # (Valve IP'leri değişse de bu ad kalıbı aynı kalıyor; taklit eden sadece gizlenir.)
 VALVE_NAME_RE = re.compile(r"Valve Left4Dead 2 [^()]{1,40} Server \(srcds[0-9]+-")
 
+# Oyun modları. Sunucu, etiketlerinin (sv_tags) başına modunu yazar:
+# "versus,empty,secure", "coop,secure", "mutation12,..." gibi.
+MODES = ("coop", "realism", "versus", "survival", "scavenge", "mutation")
+MODE_TAGS = {"coop": "coop", "realism": "realism", "versus": "versus",
+             "teamversus": "versus", "survival": "survival",
+             "scavenge": "scavenge", "teamscavenge": "scavenge"}
+MUTATION_TAG_RE = re.compile(r"(?:mutation|community)\d{1,3}")
+# Etikette mod yoksa sunucu adına bakılır ("HAVEN COOP" gibi)
+MODE_NAME_RE = re.compile(r"\b(co-?op|realism|versus|survival|scavenge)\b")
+
 # Valve'ın kendi sunucu ağları (resmi matchmaking sunucuları)
 VALVE_NETWORKS = tuple(ipaddress.ip_network(n) for n in (
     "155.133.224.0/19", "162.254.192.0/21", "103.10.124.0/23",
@@ -135,7 +145,13 @@ TEXTS = {
         "f_min_real": "En az gerçek oyuncu (bot hariç)",
         "f_ping": "En yüksek ping (ms)",
         "f_name": "Sunucu adında şu geçsin",
-        "f_versus": "Sadece Versus modu",
+        "f_mode": "Sadece şu oyun modu",
+        "mode_coop": "Coop",
+        "mode_realism": "Realism",
+        "mode_versus": "Versus",
+        "mode_survival": "Survival",
+        "mode_scavenge": "Scavenge",
+        "mode_mutation": "Mutasyon",
         "f_hide_full": "Dolu sunucuları gizle",
         "f_hide_official": "Valve'ın resmi sunucularını gizle",
         "f_standard_maps": "Sadece orijinal haritalar (modsuz)",
@@ -150,6 +166,7 @@ TEXTS = {
         "hint": "İpucu: satıra çift tıkla = kopyala. Sütun başlığına tıkla = sırala.",
         "col_ping": "Ping",
         "col_players": "Oyuncu",
+        "col_mode": "Mod",
         "col_map": "Harita",
         "col_name": "Sunucu adı",
         "col_addr": "Adres",
@@ -225,7 +242,13 @@ TEXTS = {
         "f_min_real": "Min. real players (no bots)",
         "f_ping": "Max ping (ms)",
         "f_name": "Server name contains",
-        "f_versus": "Versus mode only",
+        "f_mode": "Only this game mode",
+        "mode_coop": "Coop",
+        "mode_realism": "Realism",
+        "mode_versus": "Versus",
+        "mode_survival": "Survival",
+        "mode_scavenge": "Scavenge",
+        "mode_mutation": "Mutation",
         "f_hide_full": "Hide full servers",
         "f_hide_official": "Hide official Valve servers",
         "f_standard_maps": "Original maps only (no mods)",
@@ -240,6 +263,7 @@ TEXTS = {
         "hint": "Tip: double-click a row = copy. Click a column header = sort.",
         "col_ping": "Ping",
         "col_players": "Players",
+        "col_mode": "Mode",
         "col_map": "Map",
         "col_name": "Server name",
         "col_addr": "Address",
@@ -403,6 +427,20 @@ def real_players(s: dict) -> int:
     return max(s["players"] - s["bots"], 0)
 
 
+def detect_mode(tags: str, name: str = "") -> str:
+    """Etiketlerden oyun modunu bulur (MODES'tan biri). Bilinmiyorsa ""."""
+    for tag in tags.split(","):
+        tag = tag.strip()
+        if tag in MODE_TAGS:
+            return MODE_TAGS[tag]
+        if MUTATION_TAG_RE.fullmatch(tag):
+            return "mutation"
+    m = MODE_NAME_RE.search(name.lower())
+    if m:
+        return "coop" if m.group(1).startswith("co") else m.group(1)
+    return ""
+
+
 def parse_api_server(raw, allow_private: bool = False):
     """Steam API'den gelen tek sunucu kaydını doğrulayıp sadeleştirir."""
     if not isinstance(raw, dict):
@@ -416,6 +454,7 @@ def parse_api_server(raw, allow_private: bool = False):
     if ip is None or qport == 0:
         return None
     name = clean_text(raw.get("name"), 80)
+    tags = clean_text(raw.get("gametype"), 200).lower()
     return {
         "ip": str(ip),
         "query_port": qport,
@@ -425,7 +464,8 @@ def parse_api_server(raw, allow_private: bool = False):
         "players": to_int(raw.get("players"), 0, 255, 0),
         "bots": to_int(raw.get("bots"), 0, 255, 0),
         "max_players": to_int(raw.get("max_players"), 0, 255, 0),
-        "tags": clean_text(raw.get("gametype"), 200).lower(),
+        "tags": tags,
+        "mode": detect_mode(tags, name),
         "secure": raw.get("secure") is True,
         "official": is_valve_official(ip, name),
         "password": False,
@@ -520,7 +560,7 @@ def passes_prefilter(s: dict, o: dict) -> bool:
         return False
     if o["vac_only"] and not s["secure"]:
         return False
-    if o["versus"] and "versus" not in s["tags"] and "versus" not in s["name"].lower():
+    if o["mode_on"] and s["mode"] != o["mode"]:
         return False
     if o["name_on"] and o["name_text"] and o["name_text"].casefold() not in s["name"].casefold():
         return False
@@ -556,7 +596,7 @@ def fetch_servers(key: str, master_filter: str) -> list:
         {"key": key, "filter": master_filter, "limit": API_LIMIT})
     req = urllib.request.Request(
         f"{API_URL}?{query}",
-        headers={"User-Agent": "L4D2-Sunucu-Bulucu/1.0", "Accept": "application/json"})
+        headers={"User-Agent": "L4D2-Sunucu-Bulucu/1.1", "Accept": "application/json"})
     ctx = ssl.create_default_context()          # sertifika doğrulaması AÇIK
     opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=ctx))
 
@@ -715,6 +755,7 @@ def apply_live_info(s: dict, info) -> None:
     s["secure"] = s["secure"] or info["vac"]
     if info["keywords"]:
         s["tags"] = ",".join(t for t in (s["tags"], info["keywords"]) if t)
+        s["mode"] = detect_mode(s["tags"], s["name"])
 
 
 # --------------------------------------------------------------------------
@@ -793,14 +834,15 @@ MIN_WINDOW_HEIGHT = 620                        # en küçük genişlik içeriğe
 
 # (anahtar, etiket metni anahtarı, varsayılan, değer alanı | None)
 # değer alanı: (anahtar, varsayılan, en az, en çok)  ya da  (anahtar, "", "text")
+#              ya da  (anahtar, varsayılan, "choice")  -> MODES'tan biri
 VALUE_TOGGLES = [
     ("exact_max_on", "f_exact_max", True, ("exact_max", 8, 1, 32)),
     ("min_real_on", "f_min_real", True, ("min_real", 1, 1, 32)),
     ("ping_on", "f_ping", True, ("ping_max", 150, 10, 999)),
+    ("mode_on", "f_mode", False, ("mode", "versus", "choice")),
     ("name_on", "f_name", False, ("name_text", "", "text")),
 ]
 SIMPLE_TOGGLES = [
-    ("versus", "f_versus", False),        # "versus" etiketi olmayan çok sunucu var
     ("hide_full", "f_hide_full", True),
     ("hide_official", "f_hide_official", True),
     ("standard_maps", "f_standard_maps", True),
@@ -813,8 +855,9 @@ SIMPLE_TOGGLES = [
 COLUMNS = [
     ("ping", "col_ping", 70),
     ("players", "col_players", 110),
+    ("mode", "col_mode", 90),
     ("map", "col_map", 170),
-    ("name", "col_name", 380),
+    ("name", "col_name", 340),
     ("addr", "col_addr", 170),
 ]
 
@@ -961,11 +1004,21 @@ def sanitize_settings(raw) -> dict:
             if spec[2] == "text":
                 if isinstance(v, str):
                     clean[vkey] = clean_text(v, 40)
+            elif spec[2] == "choice":
+                if isinstance(v, str) and v in MODES:
+                    clean[vkey] = v
             elif (isinstance(v, int) and not isinstance(v, bool)
                   and spec[2] <= v <= spec[3]):
                 clean[vkey] = v                # "8", 8.5, 1e999 kabul edilmez
         if clean:
             out["values"] = clean
+
+    # v1.0'daki "Sadece Versus modu" düğmesi -> oyun modu filtresi
+    old = toggles.get("versus") if isinstance(toggles, dict) else None
+    if isinstance(old, bool) and "mode_on" not in out.get("toggles", {}):
+        out.setdefault("toggles", {})["mode_on"] = old
+        if old:
+            out.setdefault("values", {}).setdefault("mode", "versus")
 
     for k in _BOOL_FIELDS:
         if isinstance(raw.get(k), bool):
@@ -1162,18 +1215,35 @@ class App:
             if spec[2] == "text":
                 sv = tk.StringVar(value=spec[1])
                 ttk.Entry(f, textvariable=sv, width=16).grid(row=row, column=1, sticky="w", padx=4)
+            elif spec[2] == "choice":
+                # Değişken modun kimliğini ("versus") tutar; kutu dile göre adını gösterir.
+                sv = tk.StringVar(value=spec[1])
+                self._mode_box = ttk.Combobox(f, state="readonly", width=14)
+                self._mode_box.grid(row=row, column=1, sticky="w", padx=4)
+                self._mode_box.bind("<<ComboboxSelected>>", lambda _e, v=sv: v.set(
+                    MODES[max(self._mode_box.current(), 0)]))
+                sv.trace_add("write", lambda *_a: self._sync_mode_box())
             else:
                 sv = tk.StringVar(value=str(spec[1]))
                 ttk.Spinbox(f, from_=spec[2], to=spec[3], textvariable=sv,
                             width=6).grid(row=row, column=1, sticky="w", padx=4)
             self.value_vars[vkey] = (sv, spec, label)
+        self._sync_mode_box()
 
-        ttk.Separator(f, orient="vertical").grid(row=0, column=2, rowspan=4, sticky="ns", padx=10)
+        ttk.Separator(f, orient="vertical").grid(row=0, column=2, rowspan=len(VALUE_TOGGLES),
+                                                 sticky="ns", padx=10)
 
+        rows = (len(SIMPLE_TOGGLES) + 1) // 2           # iki sütuna böl
         for i, (k, label, default) in enumerate(SIMPLE_TOGGLES):
             var = tk.BooleanVar(value=default)
             self.toggle_vars[k] = var
-            self._toggle_button(f, label, var, i % 4, 3 + i // 4, width=32)
+            self._toggle_button(f, label, var, i % rows, 3 + i // rows, width=32)
+
+    def _sync_mode_box(self):
+        """Mod kutusunu o anki dile ve seçili moda göre günceller."""
+        self._mode_box["values"] = [T("mode_" + m) for m in MODES]
+        mode = self.value_vars["mode"][0].get()
+        self._mode_box.current(MODES.index(mode) if mode in MODES else 0)
 
     def _build_action_frame(self):
         f = ttk.Frame(self.root)
@@ -1223,6 +1293,7 @@ class App:
             widget.config(text=T(key))
         for cid, key, _width in COLUMNS:
             self.tree.heading(cid, text=T(key))
+        self._sync_mode_box()
         self._refresh_status()
         self._render()
         self._update_minsize()
@@ -1270,8 +1341,24 @@ class App:
                        highlightbackground=c.get("bg", self._light_root_bg))
         self._warn_label.config(foreground=c["warning"])
         self._hint_label.config(foreground=c["hint"])
+        self._style_mode_list(c if dark else None)
         set_dark_titlebar(self.root, dark)
         self._update_minsize()               # temalar arasında widget boyutu değişir
+
+    def _style_mode_list(self, c):
+        """Mod kutusunun açılır listesi ttk değil, klasik Tk listesi: ayrıca
+        boyanır. c None ise listenin kendi varsayılan renklerine dönülür."""
+        try:
+            pop = self.root.tk.call("ttk::combobox::PopdownWindow", self._mode_box)
+            lb = str(pop) + ".f.l"
+            colors = {"background": "field", "foreground": "fg",
+                      "selectbackground": "select", "selectforeground": "fg"}
+            for opt, name in colors.items():
+                # configure -seçenek -> (ad, sınıf, varsayılan, şimdiki)
+                value = c[name] if c else self.root.tk.call(lb, "configure", "-" + opt)[3]
+                self.root.tk.call(lb, "configure", "-" + opt, value)
+        except tk.TclError:
+            pass
 
     def _style_dark(self, c: dict):
         """ttk widget'larını koyu renklere boyar. 'clam' teması renk
@@ -1296,6 +1383,13 @@ class App:
             s.configure(name, fieldbackground=c["field"], foreground=c["fg"],
                         background=c["button"])
             s.map(name, fieldbackground=[("disabled", c["bg"])])
+        s.configure("TCombobox", fieldbackground=c["field"], foreground=c["fg"],
+                    background=c["button"])
+        s.map("TCombobox", fieldbackground=[("readonly", c["field"])],
+              foreground=[("readonly", c["fg"])],
+              selectbackground=[("readonly", c["field"])],
+              selectforeground=[("readonly", c["fg"])],
+              background=[("active", c["button_active"])])
         s.configure("TCheckbutton", indicatorbackground=c["field"],
                     indicatorforeground=c["fg"])
         s.map("TCheckbutton", background=[("active", c["bg"])],
@@ -1356,6 +1450,9 @@ class App:
         for vkey, (sv, spec, label) in self.value_vars.items():
             if spec[2] == "text":
                 opts[vkey] = clean_text(sv.get(), 40)
+                continue
+            if spec[2] == "choice":
+                opts[vkey] = sv.get() if sv.get() in MODES else spec[1]
                 continue
             try:
                 n = int(sv.get().strip())
@@ -1498,6 +1595,10 @@ class App:
             if spec[2] == "text":
                 values[vkey] = clean_text(sv.get(), 40)
                 continue
+            if spec[2] == "choice":
+                if sv.get() in MODES:
+                    values[vkey] = sv.get()
+                continue
             try:
                 n = int(sv.get().strip())
             except ValueError:
@@ -1623,6 +1724,8 @@ class App:
             return real_players
         if col == "addr":
             return lambda s: (tuple(int(p) for p in s["ip"].split(".")), s["game_port"])
+        if col == "mode":                      # bilinmeyenler sona
+            return lambda s: (not s["mode"], T("mode_" + s["mode"]).casefold() if s["mode"] else "")
         return lambda s: s[col].casefold()
 
     def _sort_by(self, col):
@@ -1642,8 +1745,9 @@ class App:
             if s["bots"]:
                 players += " " + T("bots_one" if s["bots"] == 1 else "bots", n=s["bots"])
             iid = str(i)
+            mode = T("mode_" + s["mode"]) if s["mode"] else "—"
             self.tree.insert("", "end", iid=iid, values=(
-                ping, players, s["map"], s["name"], f"{s['ip']}:{s['game_port']}"))
+                ping, players, mode, s["map"], s["name"], f"{s['ip']}:{s['game_port']}"))
             self.by_iid[iid] = s
 
     def _selected(self):

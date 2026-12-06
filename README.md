@@ -8,8 +8,8 @@ filtrelere göre süzer ve her sunucunun ping'ini **kendi bilgisayarından**
 modsuz, sana yakın Versus sunucularını birkaç saniyede bulursun.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/ekran-goruntusu-koyu.png">
-  <img alt="Programın ekran görüntüsü" src="docs/ekran-goruntusu.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/ekran-goruntusu-koyu-v1.1.0.png">
+  <img alt="Programın ekran görüntüsü" src="docs/ekran-goruntusu-v1.1.0.png">
 </picture>
 
 - Yalnızca Python'un kendi kütüphaneleri: **ek kurulum yok**, pip yok
@@ -157,14 +157,22 @@ temada da açık renkli görünebilir.
 | Sunucu kapasitesi tam olarak | Açık, 8 | Yalnızca bu kapasitedeki sunucular (ör. 4v4 Versus için 8) |
 | En az gerçek oyuncu (bot hariç) | Açık, 1 | Botlar sayılmaz; boş sunucular elenir |
 | En yüksek ping (ms) | Açık, 150 | Bu değerin üstündeki sunucular gizlenir |
+| Sadece şu oyun modu | Kapalı, Versus | Yalnızca seçilen moddaki sunucular: Coop, Realism, Versus, Survival, Scavenge ya da Mutasyon (aşağıya bak) |
 | Sunucu adında şu geçsin | Kapalı | Sunucu adında bu metin geçenler (büyük/küçük harf fark etmez) |
-| Sadece Versus modu | Kapalı | Etiketinde ya da adında "versus" geçenler |
 | Dolu sunucuları gizle | Açık | Gerçek oyuncu sayısı kapasiteye ulaşmış olanlar gizlenir |
 | Valve'ın resmi sunucularını gizle | Açık | Valve'ın kendi sunucuları (tahmini, aşağıya bak) |
 | Sadece orijinal haritalar (modsuz) | Açık | `c1m1_hotel` gibi oyunun kendi haritaları |
 | Şifreli sunucuları gizle | Açık | Şifre isteyen sunucular |
 | Yanıt vermeyen sunucuları gizle | Açık | Ping'e cevap vermeyen sunucular |
 | Sadece VAC korumalı sunucular | Kapalı | Yalnızca VAC korumalı sunucular |
+
+**Mod** sütunu sunucunun kendi bildirdiği oyun modunu gösterir. Sunucular
+modlarını etiketlerinin başına yazar (`versus,secure` gibi); etikette mod
+yoksa sunucu adına bakılır ("HAVEN COOP" gibi). Hiçbirinden anlaşılmıyorsa
+sütunda `—` görünür ve mod filtresi açıkken bu sunucular gizlenir. Mutasyonlar
+(`mutation12` gibi) tek grupta, "Mutasyon" olarak toplanır. Zorluk seviyesi
+ve lobinin herkese açık olup olmadığı sunucu listesinde yer almadığı için
+bunlara göre filtre yok.
 
 ## Güvenlik ve gizlilik
 
