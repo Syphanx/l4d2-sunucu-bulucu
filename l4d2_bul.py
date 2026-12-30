@@ -40,6 +40,7 @@ import json
 import os
 import queue
 import re
+import shutil
 import socket
 import ssl
 import struct
@@ -53,7 +54,6 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
-import webbrowser
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 try:
@@ -102,6 +102,7 @@ VALVE_NETWORKS = tuple(ipaddress.ip_network(n) for n in (
 ))
 
 A2S_INFO = b"\xFF\xFF\xFF\xFFTSource Engine Query\x00"
+A2S_PLAYER = b"\xFF\xFF\xFF\xFFU"               # sonuna 4 baytlık "challenge" eklenir
 
 # Ayar dosyası (yalnızca filtreler ve pencere; API anahtarı ASLA yazılmaz)
 SETTINGS_DIR_WIN = "L4D2-Sunucu-Bulucu"        # %APPDATA% altında
@@ -170,6 +171,9 @@ TEXTS = {
         "col_map": "Harita",
         "col_name": "Sunucu adı",
         "col_addr": "Adres",
+        "col_type": "Tür",
+        "type_valve": "Valve",
+        "type_community": "Topluluk",
         "bots": "(+{n} bot)",
         "bots_one": "(+{n} bot)",              # İngilizcede tekil/çoğul farkı için
         "st_ready": "Anahtarı yapıştır, filtreleri seç ve Ara'ya bas.",
@@ -183,6 +187,12 @@ TEXTS = {
         "st_stopping": "Durduruluyor…",
         "st_error": "Hata.",
         "st_copied": "Kopyalandı: {cmd}  →  oyunda konsola yapıştır",
+        "st_steam_sent": "Steam'e gönderildi: {addr}",
+        "pl_hint": "İçeride kimler olduğunu görmek için bir sunucu seç.",
+        "pl_loading": "Oyuncular soruluyor…",
+        "pl_list": "Oyuncular ({n}):  {names}",
+        "pl_empty": "Sunucuda şu an oyuncu yok.",
+        "pl_none": "Sunucu oyuncu listesini vermedi.",
         "st_key_cleared": "Anahtar panodan silindi.",
         "st_clip_failed": "Pano temizlenemedi!",
         "st_history_cleared": "Pano geçmişi temizlendi.",
@@ -196,6 +206,9 @@ TEXTS = {
         "dlg_error_title": "Hata",
         "dlg_no_sel_title": "Seçim yok",
         "dlg_no_sel_text": "Önce listeden bir sunucu seç.",
+        "dlg_steam_title": "Steam açılamadı",
+        "dlg_steam_text": "Steam bağlantısı açılamadı. Steam'in kurulu olduğundan emin "
+                          "ol ya da \"connect komutunu kopyala\" düğmesini kullan.",
         "dlg_reset_text": ("Filtreler, pano seçenekleri, tablo sıralaması ve pencere boyutu "
                            "başlangıç değerlerine dönsün mü?\n\n"
                            "API anahtarına, dil ve tema seçimine dokunulmaz."),
@@ -267,6 +280,9 @@ TEXTS = {
         "col_map": "Map",
         "col_name": "Server name",
         "col_addr": "Address",
+        "col_type": "Type",
+        "type_valve": "Valve",
+        "type_community": "Community",
         "bots": "(+{n} bots)",
         "bots_one": "(+{n} bot)",
         "st_ready": "Paste your key, choose filters and press Search.",
@@ -280,6 +296,12 @@ TEXTS = {
         "st_stopping": "Stopping…",
         "st_error": "Error.",
         "st_copied": "Copied: {cmd}  →  paste it into the in-game console",
+        "st_steam_sent": "Sent to Steam: {addr}",
+        "pl_hint": "Select a server to see who is playing on it.",
+        "pl_loading": "Asking for the player list…",
+        "pl_list": "Players ({n}):  {names}",
+        "pl_empty": "No players on the server right now.",
+        "pl_none": "The server did not give a player list.",
         "st_key_cleared": "Key removed from the clipboard.",
         "st_clip_failed": "Could not clear the clipboard!",
         "st_history_cleared": "Clipboard history cleared.",
@@ -293,6 +315,9 @@ TEXTS = {
         "dlg_error_title": "Error",
         "dlg_no_sel_title": "No selection",
         "dlg_no_sel_text": "Select a server from the list first.",
+        "dlg_steam_title": "Could not open Steam",
+        "dlg_steam_text": "The Steam link could not be opened. Make sure Steam is installed, "
+                          "or use the \"Copy connect command\" button.",
         "dlg_reset_text": ("Reset filters, clipboard options, table sorting and window "
                            "size to their defaults?\n\n"
                            "Your API key, language and theme choices are not touched."),
@@ -535,6 +560,27 @@ def clear_clipboard_history() -> bool:
 
 
 # --------------------------------------------------------------------------
+# Steam bağlantısı
+# --------------------------------------------------------------------------
+def open_steam_url(url: str) -> bool:
+    """steam:// bağlantısını sistemde kayıtlı programla (Steam) açar.
+    webbrowser modülü KULLANILMAZ: BROWSER ortam değişkeni varsa bağlantıyı
+    Steam yerine tarayıcıya verir ve tarayıcı kapanana kadar pencereyi dondurur."""
+    try:
+        if os.name == "nt":
+            os.startfile(url)
+            return True
+        opener = shutil.which("open" if sys.platform == "darwin" else "xdg-open")
+        if not opener:
+            return False
+        subprocess.Popen([opener, url], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+        return True                            # sonucu beklenmez: pencere donmasın
+    except OSError:                            # steam:// kayıtlı değil vb.
+        return False
+
+
+# --------------------------------------------------------------------------
 # Filtreler
 # --------------------------------------------------------------------------
 def build_master_filter(o: dict) -> str:
@@ -596,7 +642,7 @@ def fetch_servers(key: str, master_filter: str) -> list:
         {"key": key, "filter": master_filter, "limit": API_LIMIT})
     req = urllib.request.Request(
         f"{API_URL}?{query}",
-        headers={"User-Agent": "L4D2-Sunucu-Bulucu/1.1", "Accept": "application/json"})
+        headers={"User-Agent": "L4D2-Sunucu-Bulucu/1.2", "Accept": "application/json"})
     ctx = ssl.create_default_context()          # sertifika doğrulaması AÇIK
     opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=ctx))
 
@@ -743,6 +789,45 @@ def a2s_query(ip: str, port: int, timeout: float = UDP_TIMEOUT):
     return None
 
 
+def parse_a2s_players(payload: bytes) -> list:
+    """A2S_PLAYER yanıtındaki ('D' başlığından sonrası) oyuncu adları. Adı henüz
+    belli olmayanlar (bağlananlar) atlanır; paket yarım kalırsa okunanlar döner."""
+    r, names = _Reader(payload), []
+    try:
+        for _ in range(r.byte()):
+            r.byte()                   # sıra no
+            name = r.cstr(48)
+            r.skip(8)                  # skor + süre
+            if name:
+                names.append(name)
+    except ValueError:
+        pass
+    return names
+
+
+def a2s_players(ip: str, port: int, timeout: float = UDP_TIMEOUT):
+    """Sunucudaki oyuncu adlarının listesi; cevap yoksa None."""
+    for _attempt in range(2):          # UDP paketi kaybolabilir: bir kez daha dene
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.settimeout(timeout)
+                s.connect((ip, port))
+                payload = A2S_PLAYER + b"\xFF\xFF\xFF\xFF"
+                for _ in range(3):     # en fazla 2 "challenge" turu
+                    s.send(payload)
+                    data = s.recv(MAX_UDP_RESPONSE)
+                    if data[:5] == b"\xFF\xFF\xFF\xFFA" and len(data) >= 9:
+                        payload = A2S_PLAYER + data[5:9]
+                        continue
+                    if data[:5] == b"\xFF\xFF\xFF\xFFD":
+                        return parse_a2s_players(data[5:])
+                    break
+                return None            # cevap geldi ama işe yaramıyor: tekrar sorma
+        except OSError:
+            continue
+    return None
+
+
 def apply_live_info(s: dict, info) -> None:
     if not info:
         return
@@ -857,7 +942,8 @@ COLUMNS = [
     ("players", "col_players", 110),
     ("mode", "col_mode", 90),
     ("map", "col_map", 170),
-    ("name", "col_name", 340),
+    ("type", "col_type", 90),
+    ("name", "col_name", 290),
     ("addr", "col_addr", 170),
 ]
 
@@ -880,6 +966,7 @@ COLORS = {
         "toggle_fg": "#e6e6e6", "warning": "#ff8a80", "hint": "#9e9e9e",
     },
 }
+PLAYERS_DELAY_MS = 250                         # ok tuşuyla gezerken her satır için sorma
 THEME_CHECK_MS = 3000                          # "Sistem" seçiliyken Windows teması kontrolü
 
 
@@ -1109,6 +1196,9 @@ class App:
         self.value_vars: dict = {}
         self._texts: list = []                 # (widget, metin anahtarı): dil değişince
         self._status = [("st_ready", {})]      # durum yazısı da anahtar olarak tutulur
+        self._players = ("pl_hint", {})        # tablo altındaki oyuncu yazısı (aynı biçim)
+        self._players_for = None               # hangi sunucunun oyuncuları soruluyor
+        self._players_job = None
         self.style = ttk.Style(root)
         self._light_theme = self.style.theme_use()   # sistemin kendi ttk görünümü
         self._light_root_bg = root.cget("background")
@@ -1121,6 +1211,7 @@ class App:
         self._build_filter_frame()
         self._build_action_frame()
         self._build_bottom()                   # tablodan ÖNCE: pencere kısalınca tablo küçülsün
+        self._build_players()
         self._build_table()
         self._apply_theme()                    # varsayılan tema; kayıtlısı aşağıda gelir
 
@@ -1274,6 +1365,16 @@ class App:
         self.tree.pack(side="left", fill="both", expand=True)
         sb.pack(side="right", fill="y")
         self.tree.bind("<Double-1>", lambda _e: self.copy_connect())
+        self.tree.bind("<<TreeviewSelect>>", lambda _e: self._on_select())
+
+    def _build_players(self):
+        """Seçili sunucudaki oyuncular. Label değil Text: uzun liste satırlara bölünsün."""
+        self._players_text = tk.Text(self.root, height=2, width=1, wrap="word", relief="flat",
+                                     borderwidth=0, highlightthickness=0, state="disabled",
+                                     font="TkDefaultFont", cursor="arrow", takefocus=0)
+        self._players_text.pack(side="bottom", fill="x", padx=12, pady=(0, 6))
+        self._players_text.bind("<Configure>", lambda _e: self._fit_players())
+        self._refresh_players()
 
     def _build_bottom(self):
         f = ttk.Frame(self.root)
@@ -1295,6 +1396,7 @@ class App:
             self.tree.heading(cid, text=T(key))
         self._sync_mode_box()
         self._refresh_status()
+        self._refresh_players()
         self._render()
         self._update_minsize()
 
@@ -1341,6 +1443,8 @@ class App:
                        highlightbackground=c.get("bg", self._light_root_bg))
         self._warn_label.config(foreground=c["warning"])
         self._hint_label.config(foreground=c["hint"])
+        self._players_text.config(background=c.get("bg", self._light_root_bg),
+                                  foreground=c["toggle_fg"])
         self._style_mode_list(c if dark else None)
         set_dark_titlebar(self.root, dark)
         self._update_minsize()               # temalar arasında widget boyutu değişir
@@ -1546,6 +1650,15 @@ class App:
             if info["hit_limit"]:
                 parts.append(("st_hit_limit", {}))
             self._set_status(*parts)
+        elif kind == "players":              # ("players", sunucu, adlar | None)
+            if msg[1] == self._players_for:  # bu arada başka satır seçildiyse yok say
+                names = msg[2]
+                if names is None:
+                    self._set_players("pl_none")
+                elif names:
+                    self._set_players("pl_list", n=len(names), names="  •  ".join(names))
+                else:
+                    self._set_players("pl_empty")
         elif kind == "cancelled":
             self._finish()
             self._set_status(("st_cancelled", {}))
@@ -1724,6 +1837,8 @@ class App:
             return real_players
         if col == "addr":
             return lambda s: (tuple(int(p) for p in s["ip"].split(".")), s["game_port"])
+        if col == "type":                      # önce topluluk, sonra Valve
+            return lambda s: s["official"]
         if col == "mode":                      # bilinmeyenler sona
             return lambda s: (not s["mode"], T("mode_" + s["mode"]).casefold() if s["mode"] else "")
         return lambda s: s[col].casefold()
@@ -1747,8 +1862,53 @@ class App:
             iid = str(i)
             mode = T("mode_" + s["mode"]) if s["mode"] else "—"
             self.tree.insert("", "end", iid=iid, values=(
-                ping, players, mode, s["map"], s["name"], f"{s['ip']}:{s['game_port']}"))
+                ping, players, mode, s["map"], T("type_valve" if s["official"] else "type_community"),
+                s["name"], f"{s['ip']}:{s['game_port']}"))
             self.by_iid[iid] = s
+
+    # ---- oyuncular --------------------------------------------------------
+    def _set_players(self, key: str, **params):
+        self._players = (key, params)
+        self._refresh_players()
+
+    def _refresh_players(self):
+        key, params = self._players
+        self._players_text.config(state="normal")
+        self._players_text.delete("1.0", "end")
+        self._players_text.insert("1.0", T(key, **params))
+        self._players_text.config(state="disabled")
+        self._fit_players()
+
+    def _fit_players(self):
+        """Yazı kaç satıra bölünüyorsa o kadar yükseklik (en az 2, en çok 5)."""
+        lines = self._players_text.count("1.0", "end", "displaylines")
+        n = lines[0] if isinstance(lines, tuple) else lines or 1   # Python 3.13: int
+        n = min(max(n, 2), 5)
+        if n != int(self._players_text.cget("height")):
+            self._players_text.config(height=n)
+
+    def _on_select(self):
+        """Satır seçilince oyuncuları sorar (kısa bir beklemeden sonra)."""
+        if self._players_job is not None:
+            self.root.after_cancel(self._players_job)
+            self._players_job = None
+        sel = self.tree.selection()
+        s = self.by_iid.get(sel[0]) if sel else None
+        if s is None:                        # tablo yenilendi, seçim kalktı
+            self._players_for = None
+            self._set_players("pl_hint")
+            return
+        self._players_for = (s["ip"], s["query_port"])
+        self._set_players("pl_loading")
+        self._players_job = self.root.after(PLAYERS_DELAY_MS, self._ask_players)
+
+    def _ask_players(self):
+        self._players_job = None
+        target = self._players_for
+        if target is None:
+            return
+        threading.Thread(target=lambda: self._post("players", target, a2s_players(*target)),
+                         daemon=True).start()
 
     def _selected(self):
         sel = self.tree.selection()
@@ -1772,7 +1932,11 @@ class App:
         if not s:
             return
         # ip ve port daha önce doğrulandı; sadece rakam ve nokta içerir
-        webbrowser.open(f"steam://connect/{s['ip']}:{s['game_port']}")
+        addr = f"{s['ip']}:{s['game_port']}"
+        if open_steam_url(f"steam://connect/{addr}"):
+            self._set_status(("st_steam_sent", {"addr": addr}))
+        else:
+            messagebox.showerror(T("dlg_steam_title"), T("dlg_steam_text"))
 
     def _on_close(self):
         self._save_settings()                # hata olsa da kapanış sürer

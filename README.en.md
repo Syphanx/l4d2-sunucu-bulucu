@@ -130,6 +130,10 @@ python3 l4d2_bul.py   # Linux / macOS
 4. **Double-click** a row, or press **Copy connect command**, then paste the
    command into the in-game console (`~`). Or press **Connect via Steam**.
 
+Select a row to see **who is playing** on that server below the table before
+you join. The names come from the server and are not saved anywhere. Some
+servers do not give this list.
+
 Click a column header to sort by that column. **Reset to defaults** resets
 the filters, the clipboard options, the sorting and the window size (it does
 not touch the API key, the language or the theme).
@@ -172,6 +176,10 @@ tells, the column shows `—` and these servers are hidden while the mode
 filter is on. Mutations (such as `mutation12`) are grouped together as
 "Mutation". Difficulty and whether a lobby is public are not part of the
 server list, so there is no filter for them.
+
+The **Type** column shows whether a server belongs to Valve or the community
+(an estimate). Games on Valve servers may be friends-only; servers do not
+report this, so the program cannot tell.
 
 ## Security and privacy
 

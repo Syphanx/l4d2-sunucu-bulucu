@@ -131,6 +131,10 @@ python3 l4d2_bul.py   # Linux / macOS
 4. Bir satıra **çift tıkla** ya da **connect komutunu kopyala** düğmesine bas;
    oyunda konsolu (`~`) açıp yapıştır. Ya da **Steam ile bağlan** düğmesine bas.
 
+Bir satır seçince tablonun altında o an sunucuda **kimlerin oynadığı** yazar;
+girmeden önce bakabilirsin. Adlar sunucudan gelir ve hiçbir yere kaydedilmez.
+Bazı sunucular bu listeyi vermez.
+
 Sütun başlığına tıklayınca tablo o sütuna göre sıralanır. **Varsayılanlara
 dön** düğmesi filtreleri, pano seçeneklerini, sıralamayı ve pencere boyutunu
 baştaki haline getirir (API anahtarına, dil ve tema seçimine dokunmaz).
@@ -173,6 +177,10 @@ sütunda `—` görünür ve mod filtresi açıkken bu sunucular gizlenir. Mutas
 (`mutation12` gibi) tek grupta, "Mutasyon" olarak toplanır. Zorluk seviyesi
 ve lobinin herkese açık olup olmadığı sunucu listesinde yer almadığı için
 bunlara göre filtre yok.
+
+**Tür** sütunu sunucunun Valve'a mı yoksa topluluğa mı ait olduğunu gösterir
+(tahmini). Valve sunucularındaki oyunlar arkadaşlara özel olabilir; sunucular
+bunu bildirmediği için program ayırt edemez.
 
 ## Güvenlik ve gizlilik
 
