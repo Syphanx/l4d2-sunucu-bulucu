@@ -8,8 +8,8 @@ filtrelere göre süzer ve her sunucunun ping'ini **kendi bilgisayarından**
 modsuz, sana yakın Versus sunucularını birkaç saniyede bulursun.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/ekran-goruntusu-koyu-v1.1.0.png">
-  <img alt="Programın ekran görüntüsü" src="docs/ekran-goruntusu-v1.1.0.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/ekran-goruntusu-koyu-v1.2.0.png">
+  <img alt="Programın ekran görüntüsü" src="docs/ekran-goruntusu-v1.2.0.png">
 </picture>
 
 - Yalnızca Python'un kendi kütüphaneleri: **ek kurulum yok**, pip yok

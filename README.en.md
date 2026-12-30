@@ -8,8 +8,8 @@ Find populated, unmodded Versus servers close to you in seconds, without
 fighting the in-game server browser.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark-v1.1.0.png">
-  <img alt="Screenshot of the program" src="docs/screenshot-v1.1.0.png">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark-v1.2.0.png">
+  <img alt="Screenshot of the program" src="docs/screenshot-v1.2.0.png">
 </picture>
 
 - Python standard library only: **nothing to install**, no pip
